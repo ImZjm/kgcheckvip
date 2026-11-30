@@ -6,9 +6,11 @@
 import { json, sameOrigin } from './http.js';
 import { clearSessionCookieHeaders, getIdentity, hashPassword, isValidNewPassword } from './auth.js';
 import { getAccount, listAccounts, removeAccount, updateAccount } from './store.js';
+import { runConceptCheckin } from './checkin.js';
 
 const DEFAULT_PAGE_SIZE = 8;
 const MAX_PAGE_SIZE = 30;
+const runningCheckins = new Set();
 
 export async function handleAccountList(request, env) {
 	if (request.method !== 'GET') return methodNotAllowed();
@@ -81,6 +83,88 @@ export async function handleAccountPassword(request, env, rawUserid) {
 
 	await updateAccount(env.KG_CHECK_VIP, userid, { password: await hashPassword(newPassword) });
 	return json({ ok: true });
+}
+
+export async function handleAccountCheckin(request, env, rawUserid) {
+	if (request.method !== 'POST') return methodNotAllowed();
+	if (!sameOrigin(request)) return json({ ok: false, error: '请求来源不合法' }, 403);
+
+	const identity = await getIdentity(request, env);
+	if (!identity) return unauthorized();
+
+	const userid = decodeURIComponent(String(rawUserid || ''));
+	if (!userid) return json({ ok: false, error: '缺少账号 ID' }, 400);
+	if (identity.role === 'user' && identity.userid !== userid) {
+		return json({ ok: false, error: '无权操作该账号' }, 403);
+	}
+	if (runningCheckins.has(userid)) return json({ ok: false, error: '该账号正在签到中，请稍候' }, 409);
+
+	const account = await getAccount(env.KG_CHECK_VIP, userid);
+	if (!account) return json({ ok: false, error: '账号不存在' }, 404);
+	runningCheckins.add(userid);
+
+	const encoder = new TextEncoder();
+	let closed = false;
+	const stream = new ReadableStream({
+		start(controller) {
+			const send = (payload) => {
+				if (closed) return;
+				try {
+					controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+				} catch {
+					closed = true;
+				}
+			};
+
+			(async () => {
+				try {
+					send({ type: 'start', account: { userid, nickname: account.nickname || '' } });
+					const result = await runConceptCheckin(account, {
+						adDelayMs: Number(env.CHECKIN_AD_DELAY_MS ?? 1200),
+						onLog: (entry) => send({ type: 'log', ...entry }),
+					});
+
+					const patch = {
+						nickname: result.nickname || account.nickname,
+						lastCheckin: {
+							date: result.date,
+							status: result.status,
+							message: result.error || (result.status === '成功' ? '签到完成' : ''),
+							listen: result.listen,
+							ads: result.ads,
+							vipExpiry: result.vipExpiry,
+							at: Date.now(),
+						},
+					};
+					if (result.token && result.token !== account.token) patch.token = result.token;
+					await updateAccount(env.KG_CHECK_VIP, userid, patch);
+
+					const { token, logs, ...safe } = result;
+					send({ type: 'result', ok: Boolean(safe.ok), result: safe });
+				} catch (e) {
+					send({ type: 'result', ok: false, error: e?.message || '签到失败' });
+				} finally {
+					runningCheckins.delete(userid);
+					try {
+						controller.close();
+					} catch {
+						// 客户端已断开
+					}
+				}
+			})();
+		},
+		cancel() {
+			closed = true;
+		},
+	});
+
+	return new Response(stream, {
+		headers: {
+			'content-type': 'application/x-ndjson; charset=utf-8',
+			'cache-control': 'no-store',
+			'x-accel-buffering': 'no',
+		},
+	});
 }
 
 /* ─────────────── 工具 ─────────────── */

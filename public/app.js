@@ -12,6 +12,7 @@ const successView = $('#successView');
 const loginView = $('#loginView');
 const passwordView = $('#passwordView');
 const deleteView = $('#deleteView');
+const checkinView = $('#checkinView');
 const qrImage = $('#qrImage');
 const qrSkeleton = $('#qrSkeleton');
 const statusText = $('#statusText');
@@ -51,6 +52,16 @@ const passwordCancel = $('#passwordCancel');
 const deleteText = $('#deleteText');
 const deleteConfirm = $('#deleteConfirm');
 const deleteCancel = $('#deleteCancel');
+const checkinLead = $('#checkinLead');
+const checkinSpinner = $('#checkinSpinner');
+const checkinStatusText = $('#checkinStatusText');
+const checkinLogs = $('#checkinLogs');
+const checkinSummary = $('#checkinSummary');
+const resultListen = $('#resultListen');
+const resultAds = $('#resultAds');
+const resultExpiry = $('#resultExpiry');
+const checkinError = $('#checkinError');
+const checkinDone = $('#checkinDone');
 
 const PAGE_SIZE = 8;
 
@@ -66,6 +77,7 @@ let auth = null;
 let accountsPage = 1;
 let accountsTotal = 0;
 let accountsHasMore = false;
+let activeCheckinSeq = 0;
 /** @type {null | {kind: 'self'|'account', userid?: string, nickname?: string}} */
 let passwordTarget = null;
 /** @type {null | {userid: string, nickname?: string, self: boolean}} */
@@ -87,6 +99,7 @@ passwordForm.addEventListener('submit', submitPassword);
 passwordCancel.addEventListener('click', cancelSubView);
 deleteCancel.addEventListener('click', cancelSubView);
 deleteConfirm.addEventListener('click', confirmDelete);
+checkinDone.addEventListener('click', closeOverlay);
 
 loginUser.addEventListener('input', hideLoginError);
 loginPass.addEventListener('input', hideLoginError);
@@ -165,11 +178,16 @@ function openSheet() {
 	clearTimeout(closeTimer);
 	overlay.hidden = false;
 	document.body.style.overflow = 'hidden';
-	requestAnimationFrame(() => overlay.classList.add('is-open'));
+	sheet.scrollTop = 0;
+	requestAnimationFrame(() => {
+		overlay.classList.add('is-open');
+		sheet.scrollTop = 0;
+	});
 }
 
 function closeOverlay() {
-	// 让仍在进行中的二维码请求 / 轮询失效
+	// 让仍在进行中的二维码请求 / 签到日志失效
+	activeCheckinSeq++;
 	qr.seq++;
 	qr.done = true;
 	qr.key = null;
@@ -193,6 +211,7 @@ function hideOverlayPanels() {
 	loginView.hidden = true;
 	passwordView.hidden = true;
 	deleteView.hidden = true;
+	checkinView.hidden = true;
 }
 
 /* ── 添加账号 ── */
@@ -390,7 +409,7 @@ function buildAccountItem(account) {
 	const actions = document.createElement('div');
 	actions.className = 'account-actions';
 	actions.append(
-		miniButton('概念签到', 'accent', () => toast('概念签到即将开放')),
+		miniButton('概念签到', 'accent', () => startCheckin(account)),
 		miniButton('豪华签到', 'accent', () => toast('豪华签到即将开放')),
 		miniButton('修改密码', '', () =>
 			openPassword(isAdmin ? { kind: 'account', userid: account.userid, nickname: account.nickname } : { kind: 'self' }),
@@ -421,6 +440,7 @@ function createEmpty(text) {
 function accountMeta(account) {
 	const parts = [`酷狗 ID · ${account.userid}`, account.source === 'phone' ? '手机号添加' : '扫码添加'];
 	if (account.createdAt) parts.push(formatDate(account.createdAt));
+	if (account.lastCheckin?.date) parts.push(`签到 ${account.lastCheckin.date} ${account.lastCheckin.status}`);
 	return parts.join(' · ');
 }
 
@@ -565,6 +585,145 @@ function cancelSubView() {
 	passwordTarget = null;
 	deleteTarget = null;
 	closeOverlay();
+}
+
+/* ── 概念签到 ── */
+
+function startCheckin(account) {
+	const seq = ++activeCheckinSeq;
+	openSheet();
+	sheet.classList.add('is-admin');
+	sheet.classList.remove('is-success');
+	setSheet('概念签到', '');
+	hideOverlayPanels();
+	checkinView.hidden = false;
+
+	checkinLead.textContent = `「${account.nickname || account.userid}」 · 酷狗 ID ${account.userid}`;
+	checkinLogs.replaceChildren();
+	checkinSummary.hidden = true;
+	checkinError.hidden = true;
+	checkinDone.hidden = true;
+	checkinSpinner.hidden = false;
+	checkinStatusText.parentElement.classList.remove('is-error', 'is-success');
+	checkinStatusText.textContent = '正在签到…';
+	sheet.scrollTop = 0;
+
+	streamCheckin(account, seq);
+}
+
+async function streamCheckin(account, seq) {
+	try {
+		const res = await fetch(`/api/accounts/${encodeURIComponent(account.userid)}/checkin`, { method: 'POST' });
+		if (!res.ok) {
+			const data = await res.json().catch(() => ({ ok: false, error: `签到请求失败（${res.status}）` }));
+			finishCheckinError(seq, data.error || `签到请求失败（${res.status}）`);
+			return;
+		}
+
+		if (!res.body) {
+			const text = await res.text();
+			for (const line of text.split('\n')) {
+				if (line.trim()) handleCheckinLine(seq, line.trim());
+			}
+			return;
+		}
+
+		const reader = res.body.getReader();
+		const decoder = new TextDecoder();
+		let buffer = '';
+
+		while (true) {
+			const { value, done } = await reader.read();
+			if (done) break;
+			buffer += decoder.decode(value, { stream: true });
+			let index;
+			while ((index = buffer.indexOf('\n')) >= 0) {
+				const line = buffer.slice(0, index).trim();
+				buffer = buffer.slice(index + 1);
+				if (line) handleCheckinLine(seq, line);
+			}
+		}
+
+		buffer += decoder.decode();
+		if (buffer.trim()) handleCheckinLine(seq, buffer.trim());
+	} catch (error) {
+		finishCheckinError(seq, error?.message || '网络异常，签到中断');
+	}
+}
+
+function handleCheckinLine(seq, line) {
+	let event;
+	try {
+		event = JSON.parse(line);
+	} catch {
+		return;
+	}
+
+	const current = seq === activeCheckinSeq;
+	if (event.type === 'log' && current) {
+		addCheckinLog(event.level, event.msg, event.t);
+		return;
+	}
+	if (event.type === 'start' && current) {
+		const name = event.account?.nickname || event.account?.userid || '';
+		const userid = event.account?.userid;
+		if (name) {
+			checkinLead.textContent = userid ? `「${name}」 · 酷狗 ID ${userid}` : `「${name}」`;
+		}
+		return;
+	}
+	if (event.type === 'result') {
+		if (event.result) {
+			if (current) renderCheckinResult(event);
+		} else if (current) {
+			finishCheckinError(seq, event.error || '签到失败');
+		}
+		if (!workspaceView.hidden) loadAccounts(accountsPage);
+	}
+}
+
+function renderCheckinResult(event) {
+	const result = event.result;
+	const success = result.status === '成功';
+	checkinSpinner.hidden = true;
+	checkinStatusText.parentElement.classList.remove('is-error', 'is-success');
+	checkinStatusText.parentElement.classList.add(success ? 'is-success' : 'is-error');
+	checkinStatusText.textContent = result.status || (success ? '完成' : '签到失败');
+
+	checkinSummary.hidden = false;
+	resultListen.textContent = result.listen || '-';
+	const ads = result.ads || {};
+	resultAds.textContent = `${ads.claimed ?? 0} 次${ads.reason ? ` · ${ads.reason}` : ''}`;
+	resultExpiry.textContent = result.vipExpiry || '未知';
+
+	checkinError.hidden = !result.error;
+	checkinError.textContent = result.error || '';
+	checkinDone.hidden = false;
+
+	addCheckinLog(success ? 'success' : 'warn', `签到结束：${result.status || '完成'}${result.error ? `（${result.error}）` : ''}`);
+}
+
+function finishCheckinError(seq, message) {
+	if (seq !== activeCheckinSeq) return;
+	checkinSpinner.hidden = true;
+	checkinStatusText.parentElement.classList.remove('is-success');
+	checkinStatusText.parentElement.classList.add('is-error');
+	checkinStatusText.textContent = '签到失败';
+	checkinError.hidden = false;
+	checkinError.textContent = message;
+	checkinDone.hidden = false;
+	addCheckinLog('error', message);
+}
+
+function addCheckinLog(level, message, timestamp) {
+	if (!message) return;
+	const line = document.createElement('div');
+	line.className = `log-line log-${level || 'info'}`;
+	const date = new Date(timestamp || Date.now());
+	const pad = (value) => String(value).padStart(2, '0');
+	line.textContent = `[${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}] ${message}`;
+	checkinLogs.appendChild(line);
+	checkinLogs.scrollTop = checkinLogs.scrollHeight;
 }
 
 /* ── 二维码 ── */

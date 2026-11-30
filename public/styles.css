@@ -898,6 +898,96 @@ h1 span {
 	line-height: 1.7;
 }
 
+.checkin-status {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 12px 0 8px;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.checkin-status.is-error {
+	color: #dc2626;
+}
+
+.checkin-status.is-success {
+	color: #15803d;
+}
+
+.spinner {
+	width: 14px;
+	height: 14px;
+	border: 2px solid rgba(59, 130, 246, 0.25);
+	border-top-color: #3b82f6;
+	border-radius: 50%;
+	animation: spin 0.8s linear infinite;
+}
+
+.spinner[hidden] {
+	display: none;
+}
+
+.log-box {
+	max-height: min(180px, 22vh);
+	margin: 0 0 10px;
+	padding: 10px;
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: #f7f7fa;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 11.5px;
+	line-height: 1.65;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.log-line.log-info {
+	color: #64748b;
+}
+
+.log-line.log-success {
+	color: #15803d;
+}
+
+.log-line.log-warn {
+	color: #b45309;
+}
+
+.log-line.log-error {
+	color: #dc2626;
+}
+
+.checkin-summary {
+	display: grid;
+	gap: 6px;
+	margin: 0 0 12px;
+}
+
+.checkin-summary[hidden] {
+	display: none;
+}
+
+.checkin-summary > div {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 10px;
+	border-radius: 10px;
+	background: #f7f7fa;
+	font-size: 12px;
+}
+
+.checkin-summary span {
+	color: var(--muted);
+}
+
+.checkin-summary strong {
+	font-weight: 600;
+	text-align: right;
+}
+
 /* ── 轻提示 ── */
 
 .toast {
@@ -933,6 +1023,12 @@ h1 span {
 	}
 	to {
 		background-position: -20% 0;
+	}
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
 	}
 }
 
@@ -989,6 +1085,7 @@ h1 span {
 
 	.sheet {
 		max-height: calc(100vh - 24px);
+		padding: 18px;
 		border-radius: 22px;
 	}
 

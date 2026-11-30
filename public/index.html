@@ -195,6 +195,22 @@
 						<button class="danger" type="button" id="deleteConfirm">确认删除</button>
 					</div>
 				</section>
+
+				<section class="panel checkin-panel" id="checkinView" hidden>
+					<p class="panel-lead" id="checkinLead"></p>
+					<div class="checkin-status">
+						<span class="spinner" id="checkinSpinner" aria-hidden="true"></span>
+						<span id="checkinStatusText">正在签到…</span>
+					</div>
+					<div class="log-box" id="checkinLogs" aria-live="polite"></div>
+					<div class="checkin-summary" id="checkinSummary" hidden>
+						<div><span>听歌领取</span><strong id="resultListen">-</strong></div>
+						<div><span>广告领取</span><strong id="resultAds">-</strong></div>
+						<div><span>VIP 到期</span><strong id="resultExpiry">-</strong></div>
+					</div>
+					<p class="form-error" id="checkinError" role="alert" hidden></p>
+					<button class="primary wide" type="button" id="checkinDone" hidden>完成</button>
+				</section>
 			</div>
 		</div>
 
