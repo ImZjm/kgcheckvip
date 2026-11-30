@@ -1,0 +1,30 @@
+{
+	// 项目基础配置
+	"name": "kgcheckvip",
+	"main": "src/index.js",
+	"compatibility_date": "2026-11-25",
+	"observability": {
+		"enabled": true
+	},
+
+	// 静态文件配置
+	"assets": {
+		"directory": "./public" // 指向你的静态文件目录
+	},
+
+	// 触发器配置
+	"triggers": {
+		"crons": [
+			"10 17 * * *",  // 北京时间 凌晨1点10分
+			"20 17 * * *"   // 北京时间 凌晨1点20分
+		]
+	},
+
+	// 键值对存储命名空间
+	"kv_namespaces": [
+		{
+			"binding": "KG_CHECK_VIP",
+			"id": "修改为实际的KV命名空间ID"
+		}
+	]
+}
