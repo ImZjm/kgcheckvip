@@ -7,7 +7,8 @@ import { qrKey, qrCheck, userDetail } from './kugou/endpoints.js';
 import { upsertAccount } from './store.js';
 import { toSvg } from './qr-render.js';
 import { json } from './http.js';
-import { login, logout, me } from './auth.js';
+import { changePassword, login, logout, me } from './auth.js';
+import { handleAccountDelete, handleAccountList, handleAccountPassword } from './accounts.js';
 
 const QR_TTL = 120; // 二维码记录在 KV 中的存活时间（秒）
 const QR_LOGIN_URL = 'https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=';
@@ -22,6 +23,15 @@ export default {
 			if (url.pathname === '/api/auth/login') return await login(request, env);
 			if (url.pathname === '/api/auth/logout') return await logout(request, env);
 			if (url.pathname === '/api/auth/me') return await me(request, env);
+			if (url.pathname === '/api/auth/password') return await changePassword(request, env);
+			if (url.pathname === '/api/accounts') return await handleAccountList(request, env);
+
+			const passwordMatch = url.pathname.match(/^\/api\/accounts\/([^/]+)\/password$/);
+			if (passwordMatch) return await handleAccountPassword(request, env, passwordMatch[1]);
+
+			const accountMatch = url.pathname.match(/^\/api\/accounts\/([^/]+)$/);
+			if (accountMatch) return await handleAccountDelete(request, env, accountMatch[1]);
+
 			if (url.pathname === '/api/health') return json({ ok: true });
 			if (url.pathname.startsWith('/api/')) return json({ ok: false, error: '🏀' }, 404);
 

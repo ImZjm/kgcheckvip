@@ -9,3 +9,14 @@ export function json(data, status = 200, headers = {}) {
 		},
 	});
 }
+
+/** 仅允许同源的表单式请求（防 CSRF） */
+export function sameOrigin(request) {
+	const origin = request.headers.get('origin');
+	if (!origin) return true;
+	try {
+		return origin === new URL(request.url).origin;
+	} catch {
+		return false;
+	}
+}

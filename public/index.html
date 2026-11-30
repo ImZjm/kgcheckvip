@@ -23,7 +23,7 @@
 				<button class="ghost" type="button" id="adminBtn">后台管理</button>
 			</header>
 
-			<main class="hero">
+			<main class="hero" id="guestView">
 				<p class="eyebrow">KUGOO · DAILY</p>
 				<h1>每天一次<br /><span>VIP自动到账</span></h1>
 				<p class="lede">扫码绑定酷狗账号，把重复的领取交给这里。</p>
@@ -31,6 +31,44 @@
 					添加账号
 					<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" /></svg>
 				</button>
+			</main>
+
+			<main class="workspace" id="workspaceView" hidden>
+				<div class="workspace-head">
+					<div>
+						<p class="eyebrow">CONSOLE</p>
+						<h2>后台管理</h2>
+						<p class="workspace-sub" id="workspaceSub"></p>
+					</div>
+				</div>
+
+				<section class="workspace-card" id="dashboardSection">
+					<div class="dash-head">
+						<div class="dash-avatar" id="dashAvatar" aria-hidden="true"></div>
+						<div class="dash-info">
+							<h3 id="dashName"></h3>
+							<p id="dashMeta"></p>
+						</div>
+						<button class="linkbtn admin-password" type="button" id="adminPasswordBtn" hidden>修改管理员密码</button>
+					</div>
+
+					<div class="list-head" id="listHead" hidden>
+						<span>全部账号</span>
+						<span id="listCount"></span>
+					</div>
+
+					<div class="account-list" id="accountList"></div>
+
+					<div class="pager" id="pager" hidden>
+						<button class="mini" type="button" id="prevPage">上一页</button>
+						<span id="pageInfo"></span>
+						<button class="mini" type="button" id="nextPage">下一页</button>
+					</div>
+
+					<div class="workspace-actions">
+						<button class="ghost" type="button" id="dashLogout">退出登录</button>
+					</div>
+				</section>
 			</main>
 
 			<footer class="foot">仅供学习交流使用 切勿用于商业用途</footer>
@@ -109,16 +147,53 @@
 					</form>
 				</section>
 
-				<section class="panel dashboard" id="dashboardView" hidden>
-					<div class="dash-head">
-						<div class="dash-avatar" id="dashAvatar" aria-hidden="true"></div>
-						<div class="dash-info">
-							<h3 id="dashName"></h3>
-							<p id="dashMeta"></p>
+				<section class="panel account-panel" id="passwordView" hidden>
+					<form class="auth-form" id="passwordForm">
+						<p class="panel-lead" id="passwordLead"></p>
+						<label class="field" id="oldPasswordField">
+							<span class="field-label">当前密码</span>
+							<input class="input" id="oldPassword" type="password" autocomplete="current-password" placeholder="请输入当前密码" />
+						</label>
+						<label class="field">
+							<span class="field-label">新密码</span>
+							<input
+								class="input"
+								id="newPassword"
+								type="password"
+								autocomplete="new-password"
+								placeholder="至少 6 位"
+								required
+								minlength="6"
+								maxlength="64"
+							/>
+						</label>
+						<label class="field">
+							<span class="field-label">确认新密码</span>
+							<input
+								class="input"
+								id="confirmPassword"
+								type="password"
+								autocomplete="new-password"
+								placeholder="再次输入新密码"
+								required
+								minlength="6"
+								maxlength="64"
+							/>
+						</label>
+						<p class="form-error" id="passwordError" role="alert" hidden></p>
+						<div class="form-actions">
+							<button class="ghost" type="button" id="passwordCancel">取消</button>
+							<button class="primary" type="submit" id="passwordSubmit">保存</button>
 						</div>
+					</form>
+				</section>
+
+				<section class="panel account-panel" id="deleteView" hidden>
+					<p class="confirm-text" id="deleteText"></p>
+					<div class="form-actions">
+						<button class="ghost" type="button" id="deleteCancel">取消</button>
+						<button class="danger" type="button" id="deleteConfirm">确认删除</button>
 					</div>
-					<p class="dash-note" id="dashNote"></p>
-					<button class="ghost wide" type="button" id="dashLogout">退出登录</button>
 				</section>
 			</div>
 		</div>

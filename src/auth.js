@@ -5,7 +5,7 @@
 //   - 管理员：账号 = ADMIN_USERNAME（默认 admin），密码 = ADMIN_PASSWORD（环境变量 / Secret）
 //
 // 会话：随机 token 存 KV（sess:<token>，7 天），浏览器只持有 HttpOnly Cookie
-import { json } from './http.js';
+import { json, sameOrigin } from './http.js';
 import { getAccount, updateAccount } from './store.js';
 
 const PBKDF2_ITERATIONS = 30000;
@@ -36,10 +36,13 @@ export async function login(request, env) {
 
 	// 管理员账号
 	if (username === adminUsername) {
-		if (!env.ADMIN_PASSWORD) return json({ ok: false, error: '管理员账号未配置' }, 503);
-		if (!safeStringEqual(password, String(env.ADMIN_PASSWORD))) {
-			return json({ ok: false, error: '账号或密码错误' }, 401);
-		}
+		const cred = await kv.get('admin:cred', 'json');
+		let ok = false;
+		if (cred?.password) ok = await verifyPassword(password, cred.password);
+		else if (env.ADMIN_PASSWORD) ok = safeStringEqual(password, String(env.ADMIN_PASSWORD));
+
+		if (!cred?.password && !env.ADMIN_PASSWORD) return json({ ok: false, error: '管理员账号未配置' }, 503);
+		if (!ok) return json({ ok: false, error: '账号或密码错误' }, 401);
 
 		await destroyCurrentSession(request, kv);
 		const sessionToken = await createSession(kv, { role: 'admin', username: adminUsername });
@@ -50,14 +53,12 @@ export async function login(request, env) {
 	const account = await getAccount(kv, username);
 	if (!account) return json({ ok: false, error: '账号或密码错误' }, 401);
 
-	if (!account.password) {
-		// 初始密码为酷狗 ID，首次登录成功后落库哈希
-		if (!safeStringEqual(password, String(account.userid))) {
-			return json({ ok: false, error: '账号或密码错误' }, 401);
-		}
-		await updateAccount(kv, account.userid, { password: await hashPassword(password) });
-	} else if (!(await verifyPassword(password, account.password))) {
+	if (!(await verifyAccountPassword(account, password))) {
 		return json({ ok: false, error: '账号或密码错误' }, 401);
+	}
+	if (!account.password) {
+		// 初始密码登录成功后，把酷狗 ID 转成哈希落库
+		await updateAccount(kv, account.userid, { password: await hashPassword(password) });
 	}
 
 	await destroyCurrentSession(request, kv);
@@ -70,7 +71,7 @@ export async function logout(request, env) {
 	if (!sameOrigin(request)) return json({ ok: false, error: '请求来源不合法' }, 403);
 
 	await destroyCurrentSession(request, env.KG_CHECK_VIP);
-	return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0, isSecureRequest(request)) });
+	return json({ ok: true }, 200, clearSessionCookieHeaders(request));
 }
 
 export async function me(request, env) {
@@ -79,6 +80,48 @@ export async function me(request, env) {
 	const identity = await getIdentity(request, env);
 	if (!identity) return json({ ok: false, error: '未登录' }, 401);
 	return json(identityPayload(identity));
+}
+
+/** 修改当前登录账号的密码（普通用户 / 管理员） */
+export async function changePassword(request, env) {
+	if (request.method !== 'POST') return methodNotAllowed();
+	if (!sameOrigin(request)) return json({ ok: false, error: '请求来源不合法' }, 403);
+
+	const identity = await getIdentity(request, env);
+	if (!identity) return json({ ok: false, error: '请先登录' }, 401);
+
+	let body;
+	try {
+		body = await request.json();
+	} catch {
+		return json({ ok: false, error: '请求格式错误' }, 400);
+	}
+
+	const oldPassword = String(body?.oldPassword ?? '');
+	const newPassword = String(body?.newPassword ?? '');
+	if (!isValidNewPassword(newPassword)) {
+		return json({ ok: false, error: '新密码需为 6-64 位' }, 400);
+	}
+
+	const kv = env.KG_CHECK_VIP;
+	if (identity.role === 'user') {
+		const account = await getAccount(kv, identity.userid);
+		if (!account) return json({ ok: false, error: '账号不存在' }, 404);
+		if (!(await verifyAccountPassword(account, oldPassword))) {
+			return json({ ok: false, error: '当前密码不正确' }, 401);
+		}
+		await updateAccount(kv, account.userid, { password: await hashPassword(newPassword) });
+	} else {
+		const cred = await kv.get('admin:cred', 'json');
+		let ok = false;
+		if (cred?.password) ok = await verifyPassword(oldPassword, cred.password);
+		else if (env.ADMIN_PASSWORD) ok = safeStringEqual(oldPassword, String(env.ADMIN_PASSWORD));
+
+		if (!ok) return json({ ok: false, error: '当前密码不正确' }, 401);
+		await kv.put('admin:cred', JSON.stringify({ password: await hashPassword(newPassword), updatedAt: Date.now() }));
+	}
+
+	return json({ ok: true });
 }
 
 /** 读取当前登录身份；未登录 / 账号已被删除时返回 null（供后续管理接口复用） */
@@ -119,6 +162,18 @@ export async function verifyPassword(password, record) {
 	const iterations = Number(record.iterations) || PBKDF2_ITERATIONS;
 	const actual = await pbkdf2(password, fromBase64Url(record.salt), iterations);
 	return timingSafeEqual(actual, fromBase64Url(record.hash));
+}
+
+/** 校验账号密码；尚未设置哈希时按「初始密码 = 酷狗 ID」处理 */
+export async function verifyAccountPassword(account, password) {
+	if (!account) return false;
+	if (account.password) return verifyPassword(password, account.password);
+	return safeStringEqual(String(password), String(account.userid || ''));
+}
+
+/** 新密码规则：6-64 位 */
+export function isValidNewPassword(password) {
+	return typeof password === 'string' && password.length >= 6 && password.length <= 64;
 }
 
 async function pbkdf2(password, salt, iterations) {
@@ -165,6 +220,11 @@ function sessionCookie(value, maxAge, secure) {
 	return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 }
 
+/** 清除会话 Cookie 的响应头（删除自己账号 / 退出登录时使用） */
+export function clearSessionCookieHeaders(request) {
+	return { 'set-cookie': sessionCookie('', 0, isSecureRequest(request)) };
+}
+
 function parseCookies(header) {
 	/** @type {Record<string, string>} */
 	const cookies = {};
@@ -178,16 +238,6 @@ function parseCookies(header) {
 }
 
 /* ─────────────── 工具 ─────────────── */
-
-function sameOrigin(request) {
-	const origin = request.headers.get('origin');
-	if (!origin) return true;
-	try {
-		return origin === new URL(request.url).origin;
-	} catch {
-		return false;
-	}
-}
 
 function isSecureRequest(request) {
 	return new URL(request.url).protocol === 'https:';
