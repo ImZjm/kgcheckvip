@@ -57,6 +57,9 @@ const checkinSpinner = $('#checkinSpinner');
 const checkinStatusText = $('#checkinStatusText');
 const checkinLogs = $('#checkinLogs');
 const checkinSummary = $('#checkinSummary');
+const summaryLabel1 = $('#summaryLabel1');
+const summaryLabel2 = $('#summaryLabel2');
+const summaryLabel3 = $('#summaryLabel3');
 const resultListen = $('#resultListen');
 const resultAds = $('#resultAds');
 const resultExpiry = $('#resultExpiry');
@@ -409,8 +412,8 @@ function buildAccountItem(account) {
 	const actions = document.createElement('div');
 	actions.className = 'account-actions';
 	actions.append(
-		miniButton('概念签到', 'accent', () => startCheckin(account)),
-		miniButton('豪华签到', 'accent', () => toast('豪华签到即将开放')),
+		miniButton('概念签到', 'accent', () => startCheckin(account, 'concept')),
+		miniButton('豪华签到', 'accent', () => startCheckin(account, 'luxury')),
 		miniButton('修改密码', '', () =>
 			openPassword(isAdmin ? { kind: 'account', userid: account.userid, nickname: account.nickname } : { kind: 'self' }),
 		),
@@ -440,7 +443,8 @@ function createEmpty(text) {
 function accountMeta(account) {
 	const parts = [`酷狗 ID · ${account.userid}`, account.source === 'phone' ? '手机号添加' : '扫码添加'];
 	if (account.createdAt) parts.push(formatDate(account.createdAt));
-	if (account.lastCheckin?.date) parts.push(`签到 ${account.lastCheckin.date} ${account.lastCheckin.status}`);
+	if (account.lastCheckin?.date) parts.push(`概念 ${account.lastCheckin.date} ${account.lastCheckin.status}`);
+	if (account.lastLuxury?.date) parts.push(`豪华 ${account.lastLuxury.date} ${account.lastLuxury.status}`);
 	return parts.join(' · ');
 }
 
@@ -589,12 +593,12 @@ function cancelSubView() {
 
 /* ── 概念签到 ── */
 
-function startCheckin(account) {
+function startCheckin(account, kind = 'concept') {
 	const seq = ++activeCheckinSeq;
 	openSheet();
 	sheet.classList.add('is-admin');
 	sheet.classList.remove('is-success');
-	setSheet('概念签到', '');
+	setSheet(kind === 'luxury' ? '豪华签到' : '概念签到', '');
 	hideOverlayPanels();
 	checkinView.hidden = false;
 
@@ -602,18 +606,33 @@ function startCheckin(account) {
 	checkinLogs.replaceChildren();
 	checkinSummary.hidden = true;
 	checkinError.hidden = true;
+	checkinError.className = 'form-error';
 	checkinDone.hidden = true;
 	checkinSpinner.hidden = false;
-	checkinStatusText.parentElement.classList.remove('is-error', 'is-success');
+	checkinStatusText.parentElement.classList.remove('is-error', 'is-success', 'is-warn');
 	checkinStatusText.textContent = '正在签到…';
+
+	if (kind === 'luxury') {
+		summaryLabel1.textContent = '今日进度';
+		summaryLabel2.textContent = '本次金币';
+		summaryLabel3.textContent = '订单号';
+	} else {
+		summaryLabel1.textContent = '听歌领取';
+		summaryLabel2.textContent = '广告领取';
+		summaryLabel3.textContent = 'VIP 到期';
+	}
+	resultListen.textContent = '-';
+	resultAds.textContent = '-';
+	resultExpiry.textContent = '-';
 	sheet.scrollTop = 0;
 
-	streamCheckin(account, seq);
+	streamCheckin(account, seq, kind);
 }
 
-async function streamCheckin(account, seq) {
+async function streamCheckin(account, seq, kind) {
 	try {
-		const res = await fetch(`/api/accounts/${encodeURIComponent(account.userid)}/checkin`, { method: 'POST' });
+		const endpoint = kind === 'luxury' ? 'luxury' : 'checkin';
+		const res = await fetch(`/api/accounts/${encodeURIComponent(account.userid)}/${endpoint}`, { method: 'POST' });
 		if (!res.ok) {
 			const data = await res.json().catch(() => ({ ok: false, error: `签到请求失败（${res.status}）` }));
 			finishCheckinError(seq, data.error || `签到请求失败（${res.status}）`);
@@ -684,31 +703,39 @@ function handleCheckinLine(seq, line) {
 
 function renderCheckinResult(event) {
 	const result = event.result;
-	const success = result.status === '成功';
+	const level = result.level || (event.ok ? 'success' : 'error');
 	checkinSpinner.hidden = true;
-	checkinStatusText.parentElement.classList.remove('is-error', 'is-success');
-	checkinStatusText.parentElement.classList.add(success ? 'is-success' : 'is-error');
-	checkinStatusText.textContent = result.status || (success ? '完成' : '签到失败');
+	checkinStatusText.parentElement.classList.remove('is-error', 'is-success', 'is-warn');
+	checkinStatusText.parentElement.classList.add(`is-${level}`);
+	checkinStatusText.textContent = result.status || (event.ok ? '完成' : '签到失败');
 
 	checkinSummary.hidden = false;
-	resultListen.textContent = result.listen || '-';
-	const ads = result.ads || {};
-	resultAds.textContent = `${ads.claimed ?? 0} 次${ads.reason ? ` · ${ads.reason}` : ''}`;
-	resultExpiry.textContent = result.vipExpiry || '未知';
+	if (result.kind === 'luxury') {
+		resultListen.textContent = `${result.done ?? 0}/${result.max ?? 5}`;
+		resultAds.textContent = `${result.coins ?? 0} 币`;
+		resultExpiry.textContent = result.orderNo || '—';
+	} else {
+		resultListen.textContent = result.listen || '-';
+		const ads = result.ads || {};
+		resultAds.textContent = `${ads.claimed ?? 0} 次${ads.reason ? ` · ${ads.reason}` : ''}`;
+		resultExpiry.textContent = result.vipExpiry || '未知';
+	}
 
+	checkinError.className = `form-error${level === 'warn' ? ' is-warn' : ''}`;
 	checkinError.hidden = !result.error;
 	checkinError.textContent = result.error || '';
 	checkinDone.hidden = false;
 
-	addCheckinLog(success ? 'success' : 'warn', `签到结束：${result.status || '完成'}${result.error ? `（${result.error}）` : ''}`);
+	addCheckinLog(level, `签到结束：${result.status || '完成'}${result.error ? `（${result.error}）` : ''}`);
 }
 
 function finishCheckinError(seq, message) {
 	if (seq !== activeCheckinSeq) return;
 	checkinSpinner.hidden = true;
-	checkinStatusText.parentElement.classList.remove('is-success');
+	checkinStatusText.parentElement.classList.remove('is-success', 'is-warn');
 	checkinStatusText.parentElement.classList.add('is-error');
 	checkinStatusText.textContent = '签到失败';
+	checkinError.className = 'form-error';
 	checkinError.hidden = false;
 	checkinError.textContent = message;
 	checkinDone.hidden = false;

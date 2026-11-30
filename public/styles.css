@@ -560,6 +560,11 @@ h1 span {
 	display: none;
 }
 
+.form-error.is-warn {
+	background: #fffbeb;
+	color: #b45309;
+}
+
 .primary.wide {
 	justify-content: center;
 	width: 100%;
@@ -909,6 +914,10 @@ h1 span {
 
 .checkin-status.is-error {
 	color: #dc2626;
+}
+
+.checkin-status.is-warn {
+	color: #b45309;
 }
 
 .checkin-status.is-success {

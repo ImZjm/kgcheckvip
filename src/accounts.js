@@ -7,6 +7,7 @@ import { json, sameOrigin } from './http.js';
 import { clearSessionCookieHeaders, getIdentity, hashPassword, isValidNewPassword } from './auth.js';
 import { getAccount, listAccounts, removeAccount, updateAccount } from './store.js';
 import { runConceptCheckin } from './checkin.js';
+import { runLuxuryCheckin } from './luxury-checkin.js';
 
 const DEFAULT_PAGE_SIZE = 8;
 const MAX_PAGE_SIZE = 30;
@@ -86,25 +87,98 @@ export async function handleAccountPassword(request, env, rawUserid) {
 }
 
 export async function handleAccountCheckin(request, env, rawUserid) {
-	if (request.method !== 'POST') return methodNotAllowed();
-	if (!sameOrigin(request)) return json({ ok: false, error: '请求来源不合法' }, 403);
+	const prepared = await prepareCheckin(request, env, rawUserid);
+	if (prepared.response) return prepared.response;
+	const { userid, account } = prepared;
+
+	return streamCheckin(
+		env,
+		userid,
+		account,
+		(acc, send) =>
+			runConceptCheckin(acc, {
+				adDelayMs: Number(env.CHECKIN_AD_DELAY_MS ?? 1200),
+				onLog: (entry) => send({ type: 'log', ...entry }),
+			}),
+		(result) => ({
+			lastCheckin: {
+				date: result.date,
+				status: result.status,
+				message: result.error || (result.status === '成功' ? '签到完成' : ''),
+				listen: result.listen,
+				ads: result.ads,
+				vipExpiry: result.vipExpiry,
+				at: Date.now(),
+			},
+		}),
+	);
+}
+
+export async function handleAccountLuxury(request, env, rawUserid) {
+	const prepared = await prepareCheckin(request, env, rawUserid);
+	if (prepared.response) return prepared.response;
+	const { userid, account } = prepared;
+
+	const fixedDelay = env.LUXURY_DELAY_MS !== undefined ? Number(env.LUXURY_DELAY_MS) : null;
+	const delayOptions =
+		fixedDelay !== null && Number.isFinite(fixedDelay)
+			? {
+					warmupMinMs: fixedDelay,
+					warmupMaxMs: fixedDelay,
+					stepMinMs: fixedDelay,
+					stepMaxMs: fixedDelay,
+					exchangeMinMs: fixedDelay,
+					exchangeMaxMs: fixedDelay,
+				}
+			: {};
+
+	return streamCheckin(
+		env,
+		userid,
+		account,
+		(acc, send) => runLuxuryCheckin(acc, { ...delayOptions, onLog: (entry) => send({ type: 'log', ...entry }) }),
+		(result) => ({
+			lastLuxury: {
+				date: result.date,
+				status: result.status,
+				level: result.level,
+				done: result.done,
+				max: result.max,
+				coins: result.coins,
+				gift: result.gift,
+				orderNo: result.orderNo,
+				at: Date.now(),
+			},
+		}),
+	);
+}
+
+async function prepareCheckin(request, env, rawUserid) {
+	if (request.method !== 'POST') return { response: methodNotAllowed() };
+	if (!sameOrigin(request)) return { response: json({ ok: false, error: '请求来源不合法' }, 403) };
 
 	const identity = await getIdentity(request, env);
-	if (!identity) return unauthorized();
+	if (!identity) return { response: unauthorized() };
 
 	const userid = decodeURIComponent(String(rawUserid || ''));
-	if (!userid) return json({ ok: false, error: '缺少账号 ID' }, 400);
+	if (!userid) return { response: json({ ok: false, error: '缺少账号 ID' }, 400) };
 	if (identity.role === 'user' && identity.userid !== userid) {
-		return json({ ok: false, error: '无权操作该账号' }, 403);
+		return { response: json({ ok: false, error: '无权操作该账号' }, 403) };
 	}
-	if (runningCheckins.has(userid)) return json({ ok: false, error: '该账号正在签到中，请稍候' }, 409);
+	if (runningCheckins.has(userid)) {
+		return { response: json({ ok: false, error: '该账号正在签到中，请稍候' }, 409) };
+	}
 
 	const account = await getAccount(env.KG_CHECK_VIP, userid);
-	if (!account) return json({ ok: false, error: '账号不存在' }, 404);
-	runningCheckins.add(userid);
+	if (!account) return { response: json({ ok: false, error: '账号不存在' }, 404) };
+	return { userid, account };
+}
 
+function streamCheckin(env, userid, account, run, buildPatch) {
+	runningCheckins.add(userid);
 	const encoder = new TextEncoder();
 	let closed = false;
+
 	const stream = new ReadableStream({
 		start(controller) {
 			const send = (payload) => {
@@ -119,22 +193,11 @@ export async function handleAccountCheckin(request, env, rawUserid) {
 			(async () => {
 				try {
 					send({ type: 'start', account: { userid, nickname: account.nickname || '' } });
-					const result = await runConceptCheckin(account, {
-						adDelayMs: Number(env.CHECKIN_AD_DELAY_MS ?? 1200),
-						onLog: (entry) => send({ type: 'log', ...entry }),
-					});
+					const result = await run(account, send);
 
 					const patch = {
 						nickname: result.nickname || account.nickname,
-						lastCheckin: {
-							date: result.date,
-							status: result.status,
-							message: result.error || (result.status === '成功' ? '签到完成' : ''),
-							listen: result.listen,
-							ads: result.ads,
-							vipExpiry: result.vipExpiry,
-							at: Date.now(),
-						},
+						...buildPatch(result),
 					};
 					if (result.token && result.token !== account.token) patch.token = result.token;
 					await updateAccount(env.KG_CHECK_VIP, userid, patch);

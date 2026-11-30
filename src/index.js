@@ -8,7 +8,7 @@ import { upsertAccount } from './store.js';
 import { toSvg } from './qr-render.js';
 import { json } from './http.js';
 import { changePassword, login, logout, me } from './auth.js';
-import { handleAccountCheckin, handleAccountDelete, handleAccountList, handleAccountPassword } from './accounts.js';
+import { handleAccountCheckin, handleAccountDelete, handleAccountList, handleAccountLuxury, handleAccountPassword } from './accounts.js';
 
 const QR_TTL = 120; // 二维码记录在 KV 中的存活时间（秒）
 const QR_LOGIN_URL = 'https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=';
@@ -31,6 +31,9 @@ export default {
 
 			const checkinMatch = url.pathname.match(/^\/api\/accounts\/([^/]+)\/checkin$/);
 			if (checkinMatch) return await handleAccountCheckin(request, env, checkinMatch[1]);
+
+			const luxuryMatch = url.pathname.match(/^\/api\/accounts\/([^/]+)\/luxury$/);
+			if (luxuryMatch) return await handleAccountLuxury(request, env, luxuryMatch[1]);
 
 			const accountMatch = url.pathname.match(/^\/api\/accounts\/([^/]+)$/);
 			if (accountMatch) return await handleAccountDelete(request, env, accountMatch[1]);

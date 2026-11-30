@@ -65,6 +65,8 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 		return {
 			ok: false,
 			fatal: true,
+			kind: 'concept',
+			level: 'error',
 			status: '失败',
 			error: 'token 已失效，请重新扫码添加账号',
 			date: beijingDate(),
@@ -151,9 +153,12 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 	const status = hasError ? (gained ? '部分失败' : '失败') : '成功';
 	const firstError = logs.find((item) => item.level === 'error')?.msg || '';
 
+	const level = status === '成功' ? 'success' : status === '部分失败' ? 'warn' : 'error';
 	return {
 		ok: status !== '失败',
 		fatal: false,
+		kind: 'concept',
+		level,
 		status,
 		error: hasError ? firstError || '签到未完全成功' : '',
 		date: beijingDate(),
