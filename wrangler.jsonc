@@ -3,6 +3,7 @@
 	"name": "kgcheckvip",
 	"main": "src/index.js",
 	"compatibility_date": "2026-11-25",
+	"compatibility_flags": ["nodejs_compat"],
 	"observability": {
 		"enabled": true
 	},

@@ -1,1 +1,130 @@
-你好世界
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#f7f7fa" />
+		<title>酷狗签到 · 每日 VIP</title>
+		<link
+			rel="icon"
+			href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23111827'/%3E%3Cpath d='M26 43V22l16-4v20' stroke='white' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='45' r='6' fill='white'/%3E%3Ccircle cx='37' cy='39' r='6' fill='white'/%3E%3C/svg%3E"
+		/>
+		<link rel="stylesheet" href="/styles.css" />
+	</head>
+	<body>
+		<div class="glow" aria-hidden="true"></div>
+
+		<div class="shell">
+			<header class="nav">
+				<a class="brand" href="/">
+					<span class="brand-mark" aria-hidden="true"></span>
+					酷狗签到
+				</a>
+				<button class="ghost" type="button" id="adminBtn">后台管理</button>
+			</header>
+
+			<main class="hero">
+				<p class="eyebrow">KUGOO · DAILY</p>
+				<h1>每天一次<br /><span>VIP自动到账</span></h1>
+				<p class="lede">扫码绑定酷狗账号，把重复的领取交给这里。</p>
+				<button class="primary" type="button" id="addBtn">
+					添加账号
+					<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" /></svg>
+				</button>
+			</main>
+
+			<footer class="foot">仅供学习交流使用 切勿用于商业用途</footer>
+		</div>
+
+		<div class="overlay" id="overlay" hidden>
+			<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+				<button class="close" type="button" id="closeBtn" aria-label="关闭">
+					<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+				</button>
+
+				<div class="sheet-head">
+					<h2 id="sheetTitle">添加账号</h2>
+					<p id="sheetDesc">使用酷狗 App 扫码，账号即完成绑定。</p>
+				</div>
+
+				<div class="segmented" role="tablist" aria-label="登录方式">
+					<button class="seg is-active" type="button" data-view="qr" role="tab" aria-selected="true">扫码登录</button>
+					<button class="seg" type="button" data-view="phone" role="tab" aria-selected="false">
+						手机号登录 <span class="soon">即将开放</span>
+					</button>
+				</div>
+
+				<section class="panel" id="qrView">
+					<div class="qr-frame">
+						<div class="qr-skeleton" id="qrSkeleton"></div>
+						<div class="qr-image" id="qrImage"></div>
+					</div>
+					<p class="qr-status" aria-live="polite">
+						<span class="dot" id="qrDot"></span>
+						<span id="statusText">正在生成二维码…</span>
+						<span class="count" id="qrCountdown"></span>
+					</p>
+					<button class="linkbtn" type="button" id="refreshBtn">刷新二维码</button>
+				</section>
+
+				<section class="panel success" id="successView" hidden>
+					<div class="success-icon" aria-hidden="true">
+						<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+					</div>
+					<h3>账号已添加</h3>
+					<p class="success-name" id="successName"></p>
+					<p class="success-id" id="successId"></p>
+					<p class="success-hint">现在可以使用酷狗 ID 登录后台管理，初始密码同样是你的酷狗 ID。</p>
+					<button class="primary small" type="button" id="doneBtn">完成</button>
+				</section>
+
+				<section class="panel auth-panel" id="loginView" hidden>
+					<form class="auth-form" id="loginForm">
+						<label class="field">
+							<span class="field-label">账号</span>
+							<input
+								class="input"
+								id="loginUser"
+								name="username"
+								type="text"
+								autocomplete="username"
+								placeholder="酷狗 ID 或管理员账号"
+								required
+							/>
+						</label>
+						<label class="field">
+							<span class="field-label">密码</span>
+							<input
+								class="input"
+								id="loginPass"
+								name="password"
+								type="password"
+								autocomplete="current-password"
+								placeholder="初始密码为你的酷狗 ID"
+								required
+							/>
+						</label>
+						<p class="form-error" id="loginError" role="alert" hidden></p>
+						<button class="primary wide" type="submit" id="loginSubmit">登录</button>
+					</form>
+				</section>
+
+				<section class="panel dashboard" id="dashboardView" hidden>
+					<div class="dash-head">
+						<div class="dash-avatar" id="dashAvatar" aria-hidden="true"></div>
+						<div class="dash-info">
+							<h3 id="dashName"></h3>
+							<p id="dashMeta"></p>
+						</div>
+					</div>
+					<p class="dash-note" id="dashNote"></p>
+					<button class="ghost wide" type="button" id="dashLogout">退出登录</button>
+				</section>
+			</div>
+		</div>
+
+		<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+		<script src="/app.js" type="module"></script>
+	</body>
+</html>
