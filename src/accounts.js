@@ -91,13 +91,16 @@ export async function handleAccountCheckin(request, env, rawUserid) {
 	if (prepared.response) return prepared.response;
 	const { userid, account } = prepared;
 
+	// 未显式配置时传 undefined，沿用 checkin.js 里的 AD_DELAY_MS 默认值
+	const adDelayMs = env.CHECKIN_AD_DELAY_MS !== undefined ? Number(env.CHECKIN_AD_DELAY_MS) : undefined;
+
 	return streamCheckin(
 		env,
 		userid,
 		account,
 		(acc, send) =>
 			runConceptCheckin(acc, {
-				adDelayMs: Number(env.CHECKIN_AD_DELAY_MS ?? 1200),
+				adDelayMs,
 				onLog: (entry) => send({ type: 'log', ...entry }),
 			}),
 		(result) => ({

@@ -23,12 +23,15 @@ import {
 import { beijingDate } from './checkin.js';
 
 const DEFAULTS = {
-	warmupMinMs: 600,
-	warmupMaxMs: 1200,
-	stepMinMs: 1800,
-	stepMaxMs: 3200,
-	exchangeMinMs: 1200,
-	exchangeMaxMs: 2000,
+	// 预热时间，单位毫秒，默认 1.2~3 秒
+	warmupMinMs: 1200,
+	warmupMaxMs: 3000,
+	// 每档领取间隔，单位毫秒，默认 4~8 秒
+	stepMinMs: 4000,
+	stepMaxMs: 8000,
+	// 兑换前等待时间，单位毫秒，默认 2.5~7 秒
+	exchangeMinMs: 2500,
+	exchangeMaxMs: 7000,
 };
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

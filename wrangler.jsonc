@@ -27,5 +27,13 @@
 			"binding": "KG_CHECK_VIP",
 			"id": "修改为实际的KV命名空间ID"
 		}
-	]
+	],
+
+	// 环境变量配置
+	"vars": {
+		// 管理员密码, 建议在cloudflare面板设置，避免明文存储
+		// "ADMIN_PASSWORD": "admin",
+		// 管理员用户名
+		"ADMIN_USERNAME": "admin"
+	}
 }

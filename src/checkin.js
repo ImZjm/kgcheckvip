@@ -8,7 +8,8 @@
 import { loginByToken, userDetail, userVipDetail, youthListenSong, youthVip } from './kugou/endpoints.js';
 
 const MAX_ADS = 8;
-const AD_DELAY_MS = 1200;
+// 广告领取间隔，单位毫秒，默认 30 秒
+const AD_DELAY_MS = 30 * 1000;
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
