@@ -6,6 +6,7 @@
 // 两个接口都用 NDJSON 流式返回：每行一个 JSON 事件，前端边跑边显示日志。
 import { json, sameOrigin } from '../http.js';
 import { getIdentity } from '../auth/session.js';
+import { beijingDate } from '../time.js';
 import { runConceptCheckin } from './concept.js';
 import { runLuxuryCheckin } from './luxury.js';
 
@@ -18,11 +19,8 @@ export async function handleAccountCheckin(request, ctx, rawUserid) {
 	if (prepared.response) return prepared.response;
 	const { userid, account } = prepared;
 
-	// 没配置就不传，沿用 concept.js 里的默认间隔
-	const adDelayMs = ctx.env?.CHECKIN_AD_DELAY_MS !== undefined ? Number(ctx.env.CHECKIN_AD_DELAY_MS) : undefined;
-
 	return stream(ctx, userid, account, (acc, send) =>
-		runConceptCheckin(acc, { adDelayMs, onLog: (entry) => send({ type: 'log', ...entry }) }),
+		runConceptCheckin(acc, { ...conceptOptions(ctx.env), onLog: (entry) => send({ type: 'log', ...entry }) }),
 	);
 }
 
@@ -35,6 +33,12 @@ export async function handleAccountLuxury(request, ctx, rawUserid) {
 	return stream(ctx, userid, account, (acc, send) =>
 		runLuxuryCheckin(acc, { ...delayOptions(ctx.env), onLog: (entry) => send({ type: 'log', ...entry }) }),
 	);
+}
+
+// 概念签到：CHECKIN_AD_DELAY_MS 覆盖广告间隔，未配置就不传，沿用 concept.js 的默认值
+function conceptOptions(env) {
+	const adDelayMs = env?.CHECKIN_AD_DELAY_MS !== undefined ? Number(env.CHECKIN_AD_DELAY_MS) : undefined;
+	return { adDelayMs };
 }
 
 // LUXURY_DELAY_MS 统一覆盖各阶段等待，主要用于调试
@@ -131,6 +135,74 @@ async function saveResult(ctx, userid, account, result) {
 
 	await ctx.storage.updateAccount(userid, patch);
 	await ctx.storage.saveCheckin(userid, result);
+}
+
+// 定时任务：把当天还没成功的账号跑一遍，概念并发、豪华串行
+export async function runScheduledCheckin(kind, ctx) {
+	const today = beijingDate();
+	const limit = Math.max(1, Number(ctx.env?.AUTO_MAX_ACCOUNTS) || 3);
+	const { accounts } = await ctx.storage.listAccounts({ page: 1, pageSize: 200 });
+
+	// 列表接口剔除了 token，逐条补全；今天已经成功的跳过，省下十几个子请求
+	const pending = [];
+	for (const item of accounts) {
+		const account = await ctx.storage.getAccount(item.userid);
+		if (!account) continue;
+		const last = kind === 'luxury' ? account.lastLuxury : account.lastCheckin;
+		if (last?.beijingDate === today && last.level === 'success') continue;
+		pending.push(account);
+	}
+
+	// 免费版每次调用只有 50 个子请求，每账号约 14 个，留余量后最多 3 个
+	const queue = pending.slice(0, limit);
+	if (pending.length > limit) {
+		const skipped = pending.slice(limit).map((a) => a.userid);
+		console.warn(`[cron:${kind}] 超过单次上限 ${limit}，跳过：${skipped.join(', ')}`);
+	}
+
+	const start = Date.now();
+	const results =
+		kind === 'luxury' ? await runInSeries(kind, queue, ctx) : await Promise.all(queue.map((account) => runForCron(kind, account, ctx)));
+
+	console.log(`[cron:${kind}] 处理 ${results.length} 个，失败 ${results.filter((r) => !r.ok).length} 个，耗时 ${Date.now() - start}ms`);
+	return results;
+}
+
+// 豪华签到逐账号串行，账号之间留间隔，降低风控概率
+async function runInSeries(kind, queue, ctx) {
+	const results = [];
+	for (const [index, account] of queue.entries()) {
+		if (index) await new Promise((resolve) => setTimeout(resolve, 2000 + Math.random() * 3000));
+		results.push(await runForCron(kind, account, ctx));
+	}
+	return results;
+}
+
+// 跑单个账号：占用标记、执行、落库，异常收成结果而不是中断整轮
+async function runForCron(kind, account, ctx) {
+	const userid = String(account.userid);
+	if (running.has(userid)) return { userid, ok: false, skipped: '正在签到中' };
+
+	running.add(userid);
+	try {
+		const result =
+			kind === 'luxury'
+				? await runLuxuryCheckin(account, delayOptions(ctx.env))
+				: await runConceptCheckin(account, conceptOptions(ctx.env));
+
+		await saveResult(ctx, userid, account, result);
+
+		const summary = { userid, ok: Boolean(result.ok), status: result.status };
+		if (!summary.ok && result.error) summary.error = result.error;
+		console.log(`[cron:${kind}] ${userid} ${result.status}${summary.error ? `：${summary.error}` : ''}`);
+		return summary;
+	} catch (e) {
+		const error = e?.message || '签到失败';
+		console.error(`[cron:${kind}] ${userid} 失败：${error}`);
+		return { userid, ok: false, error };
+	} finally {
+		running.delete(userid);
+	}
 }
 
 // 统一的 405 响应

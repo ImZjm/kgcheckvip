@@ -2,7 +2,7 @@
 //
 // ctx 结构：
 //   storage  存储实现（见 ./storage/index.js）
-//   env      环境变量：ADMIN_USERNAME / ADMIN_PASSWORD / CHECKIN_AD_DELAY_MS / LUXURY_DELAY_MS
+//   env      环境变量：ADMIN_USERNAME / ADMIN_PASSWORD / CHECKIN_AD_DELAY_MS / LUXURY_DELAY_MS / AUTO_MAX_ACCOUNTS
 //   assets   静态资源；Cloudflare 传 env.ASSETS，Node 版可实现同样的 fetch 接口
 import { json } from './http.js';
 import { changePassword, login, logout, me } from './auth/index.js';
