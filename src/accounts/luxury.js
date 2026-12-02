@@ -1,13 +1,13 @@
 // 豪华 VIP（酷狗音乐）每日领取 —— 单账号
 //
-// 流程（移植自 cf-kg src/svip.js）：
-//   1. /task/info 查今日进度与兑换状态
-//   2. /gift/detail 查礼品金币与周/日/账号限制
-//   3. /task/submit 逐档完成进度（每档 +unitCoins）
-//   4. /gift/detail 复查兑换条件
+// 流程：
+//   1. /task/info    查今日进度与兑换状态
+//   2. /gift/detail  查礼品所需金币与周/日/账号限制
+//   3. /task/submit  逐档完成进度，每档增加 unitCoins
+//   4. /gift/detail  复查兑换条件
 //   5. /gift/excharge 兑换 1 天豪华 VIP
-//   6. /task/info 复查订单号
-import { loginByToken } from './kugou/endpoints.js';
+//   6. /task/info    复查订单号
+import { loginByToken } from '../kugou/endpoints.js';
 import {
 	deriveDevice,
 	limitText,
@@ -19,26 +19,26 @@ import {
 	svipGiftDetail,
 	svipSubmit,
 	svipTaskInfo,
-} from './kugou/svip.js';
-import { beijingDate } from './checkin.js';
+} from '../kugou/svip.js';
+import { beijingDate } from '../time.js';
 
+// 各阶段的等待区间，单位毫秒。分散在多个账号并发时容易触发风控，保持随机抖动
 const DEFAULTS = {
-	// 预热时间，单位毫秒，默认 1.2~3 秒
 	warmupMinMs: 1200,
 	warmupMaxMs: 3000,
-	// 每档领取间隔，单位毫秒，默认 4~8 秒
 	stepMinMs: 4000,
 	stepMaxMs: 8000,
-	// 兑换前等待时间，单位毫秒，默认 2.5~7 秒
 	exchangeMinMs: 2500,
 	exchangeMaxMs: 7000,
 };
 
+// 固定等待指定毫秒
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// 在 [min, max) 区间内随机等待
 const sleep = (min, max) => delay(min + Math.random() * Math.max(0, max - min));
 
 /**
- * 执行单账号豪华 VIP 领取
+ * 执行单账号豪华 VIP 领取。
  * @param {{userid: string, token: string, nickname?: string}} account
  * @param {{
  *   onLog?: (entry: {level: string, msg: string, t: number}) => void,
@@ -50,15 +50,16 @@ const sleep = (min, max) => delay(min + Math.random() * Math.max(0, max - min));
 export async function runLuxuryCheckin(account, options = {}) {
 	const opts = { ...DEFAULTS, ...options };
 	const onLog = options.onLog;
-	/** @type {Array<{level: 'info'|'success'|'warn'|'error', msg: string, t: number}>} */
+	// @type {Array<{level: 'info'|'success'|'warn'|'error', msg: string, t: number}>}
 	const logs = [];
+	// 记录一条日志并实时推送给前端
 	const log = (level, msg) => {
 		const entry = { level, msg, t: Date.now() };
 		logs.push(entry);
 		try {
 			onLog?.(entry);
 		} catch {
-			// 前端已断开时忽略
+			// 前端断开时忽略推送失败
 		}
 	};
 
@@ -67,6 +68,7 @@ export async function runLuxuryCheckin(account, options = {}) {
 	let nickname = String(account.nickname || '');
 	let device = deriveDevice(user);
 
+	// 所有失败分支都以它为底，只覆盖需要变化的字段
 	const base = {
 		ok: false,
 		level: 'error',
@@ -93,7 +95,6 @@ export async function runLuxuryCheckin(account, options = {}) {
 		let infoBody = await svipTaskInfo(user, device);
 		let code = errcodeOf(infoBody);
 
-		// 登录态失效 → 刷新 token 后重试一次
 		if (code === 11002) {
 			log('warn', '登录态失效，尝试刷新 token');
 			const refreshed = await loginByToken(user).catch((e) => {
@@ -126,6 +127,7 @@ export async function runLuxuryCheckin(account, options = {}) {
 		}
 
 		log('info', `今日进度 ${info.done}/${info.max}，单档 ${info.unitCoins} 币，礼品 ${info.giftId}`);
+
 		if (!info.eligible) {
 			log('warn', '该账号暂无豪华 VIP 领取资格');
 			return {
@@ -157,7 +159,7 @@ export async function runLuxuryCheckin(account, options = {}) {
 			};
 		}
 
-		// 先确认礼品当前是否可兑换（周上限 / 日上限 / 间隔）
+		// 先确认礼品当前是否可兑换，避免白跑一遍任务
 		let detail = parseGiftDetail(await svipGiftDetail(user, device, info.giftId));
 		if (!detail.ok) {
 			const message = describeError({ errcode: detail.errcode, error: detail.error });
@@ -251,6 +253,7 @@ export async function runLuxuryCheckin(account, options = {}) {
 
 		log('info', `正在兑换 1 天豪华 VIP（需要 ${detail.coins} 币）`);
 		const exchange = parseExchange(await svipExchange(user, device, detail.coins, info.giftId));
+
 		if (!exchange.ok) {
 			if (exchange.alreadyClaimed) {
 				log('success', exchange.message);
@@ -318,10 +321,12 @@ export async function runLuxuryCheckin(account, options = {}) {
 	}
 }
 
+// 取错误码，兼容 errcode 与 error_code
 function errcodeOf(body) {
 	return Number(body?.errcode || body?.error_code || 0);
 }
 
+// 把错误码翻译成易懂的提示文案
 function describeError(parsed, body) {
 	const code = Number(parsed?.errcode || errcodeOf(body));
 	if (code === 11005) return '该账号暂无豪华 VIP 领取资格';
@@ -330,6 +335,7 @@ function describeError(parsed, body) {
 	return message || `请求失败${code ? `（${code}）` : ''}`;
 }
 
+// 判断是否命中周/日/账号/兑换间隔限制
 function limitHit(detail) {
 	return detail.weekExceeded || detail.dayLimitHit || detail.userLimitHit || detail.intervalExceeded;
 }

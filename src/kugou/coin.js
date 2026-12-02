@@ -19,161 +19,160 @@
 import { cryptoMd5 } from './crypto.js';
 import { request, TICKET_SALT } from './svip.js';
 
-/** 领奖：POST /task/submit */
+// 领奖：POST /task/submit
 export function coinSubmit(user, device, taskid, opts = {}) {
-  const ts = Math.floor(Date.now() / 1000);
-  const body = {
-    taskid: Number(taskid),
-    show_coins: Math.floor(opts.showCoins || 0),
-    show_miles: 0,
-    user_label: opts.userLabel || {},
-    is_vip: 0,
-    extra: opts.extra || {},
-    framework: 'hp',
-    appver: 1069,
-    ticket: cryptoMd5(`${user.userid || ''}${taskid}${ts}${TICKET_SALT}`),
-  };
-  if (opts.mealId != null) body.meal_id = Number(opts.mealId);
-  return request(user, device, '/task/submit', {
-    ts,
-    params: { source: '5', clienttime: String(ts) },
-    body,
-  });
+	const ts = Math.floor(Date.now() / 1000);
+	const body = {
+		taskid: Number(taskid),
+		show_coins: Math.floor(opts.showCoins || 0),
+		show_miles: 0,
+		user_label: opts.userLabel || {},
+		is_vip: 0,
+		extra: opts.extra || {},
+		framework: 'hp',
+		appver: 1069,
+		ticket: cryptoMd5(`${user.userid || ''}${taskid}${ts}${TICKET_SALT}`),
+	};
+	if (opts.mealId != null) body.meal_id = Number(opts.mealId);
+	return request(user, device, '/task/submit', {
+		ts,
+		params: { source: '5', clienttime: String(ts) },
+		body,
+	});
 }
 
-/** 金币签到：POST /task/signon（code 为北京日期 yyyyMMdd） */
+// 金币签到：POST /task/signon（code 为北京日期 yyyyMMdd）
 export function coinSignon(user, device, code) {
-  const ts = Math.floor(Date.now() / 1000);
-  return request(user, device, '/task/signon', {
-    ts,
-    params: { source: '5', clienttime: String(ts) },
-    body: { code: String(code) },
-  });
+	const ts = Math.floor(Date.now() / 1000);
+	return request(user, device, '/task/signon', {
+		ts,
+		params: { source: '5', clienttime: String(ts) },
+		body: { code: String(code) },
+	});
 }
 
-/** 抽奖次数：GET /lottery/info */
+// 抽奖次数：GET /lottery/info
 export function coinLotteryInfo(user, device) {
-  return request(user, device, '/lottery/info', { params: { source: '5' } });
+	return request(user, device, '/lottery/info', { params: { source: '5' } });
 }
 
-/** 看广告换 1 次抽奖：POST /lottery/exchange */
+// 看广告换 1 次抽奖：POST /lottery/exchange
 export function coinLotteryExchange(user, device) {
-  return request(user, device, '/lottery/exchange', {
-    params: { source: '5' },
-    body: { way: 'ad' },
-  });
+	return request(user, device, '/lottery/exchange', {
+		params: { source: '5' },
+		body: { way: 'ad' },
+	});
 }
 
-/** 单个任务进度：GET /task/info?taskid=xxx&source=5 */
+// 单个任务进度：GET /task/info?taskid=xxx&source=5
 export function coinTaskInfo(user, device, taskid) {
-  return request(user, device, '/task/info', {
-    params: { taskid: String(taskid), source: '5' },
-  });
+	return request(user, device, '/task/info', {
+		params: { taskid: String(taskid), source: '5' },
+	});
 }
 
-/** 金币余额：GET /user/info */
+// 金币余额：GET /user/info
 export function coinUserInfo(user, device) {
-  return request(user, device, '/user/info');
+	return request(user, device, '/user/info');
 }
 
-/** 礼品详情：GET /gift/detail?gift_id=xxx */
+// 礼品详情：GET /gift/detail?gift_id=xxx
 export function coinGiftDetail(user, device, giftId) {
-  return request(user, device, '/gift/detail', { params: { gift_id: String(giftId) } });
+	return request(user, device, '/gift/detail', { params: { gift_id: String(giftId) } });
 }
 
-/** 兑换礼品：POST /gift/excharge */
+// 兑换礼品：POST /gift/excharge
 export function coinExcharge(user, device, { giftId, coins, taskid = 2238 }) {
-  return request(user, device, '/gift/excharge', {
-    params: { source: '71', appver: '1070' },
-    body: {
-      gift_id: Number(giftId),
-      coins: Math.floor(coins) || 0,
-      ad_claim: 1,
-      taskid: Number(taskid),
-    },
-  });
+	return request(user, device, '/gift/excharge', {
+		params: { source: '71', appver: '1070' },
+		body: {
+			gift_id: Number(giftId),
+			coins: Math.floor(coins) || 0,
+			ad_claim: 1,
+			taskid: Number(taskid),
+		},
+	});
 }
 
-/* ─────────────── 响应解析 ─────────────── */
-
+// 取错误码，兼容 errcode 与 error_code
 function errcodeOf(body) {
-  return Number(body?.errcode || body?.error_code || 0);
+	return Number(body?.errcode || body?.error_code || 0);
 }
 
-/** 解析 /task/submit */
+// 解析 /task/submit
 export function parseCoinSubmit(body) {
-  const code = errcodeOf(body);
-  const awards = body?.data?.awards || {};
-  return {
-    ok: body?.status === 1 && !code,
-    errcode: code,
-    error: body?.error || '',
-    coins: Math.floor(Number(awards.coins || 0)) || 0,
-    done: Number(body?.data?.state?.done_count ?? 0),
-    max: Number(body?.data?.state?.max_done_count ?? 0),
-  };
+	const code = errcodeOf(body);
+	const awards = body?.data?.awards || {};
+	return {
+		ok: body?.status === 1 && !code,
+		errcode: code,
+		error: body?.error || '',
+		coins: Math.floor(Number(awards.coins || 0)) || 0,
+		done: Number(body?.data?.state?.done_count ?? 0),
+		max: Number(body?.data?.state?.max_done_count ?? 0),
+	};
 }
 
-/** 解析 /task/signon */
+// 解析 /task/signon
 export function parseCoinSignon(body) {
-  const code = errcodeOf(body);
-  return {
-    ok: body?.status === 1 && !code,
-    errcode: code,
-    error: body?.error || '',
-    coins: Math.floor(Number(body?.data?.awards?.coins || 0)) || 0,
-  };
+	const code = errcodeOf(body);
+	return {
+		ok: body?.status === 1 && !code,
+		errcode: code,
+		error: body?.error || '',
+		coins: Math.floor(Number(body?.data?.awards?.coins || 0)) || 0,
+	};
 }
 
-/** 解析 /user/info */
+// 解析 /user/info
 export function parseCoinAccount(body) {
-  const account = body?.data?.account || {};
-  return {
-    ok: body?.status === 1 && !errcodeOf(body),
-    balance: Math.floor(Number(account.balance_coins || 0)) || 0,
-    total: Math.floor(Number(account.total_coins || 0)) || 0,
-    cash: Number(account.cash || 0) || 0,
-  };
+	const account = body?.data?.account || {};
+	return {
+		ok: body?.status === 1 && !errcodeOf(body),
+		balance: Math.floor(Number(account.balance_coins || 0)) || 0,
+		total: Math.floor(Number(account.total_coins || 0)) || 0,
+		cash: Number(account.cash || 0) || 0,
+	};
 }
 
-/** 解析 /task/info 的 state / profile */
+// 解析 /task/info 的 state / profile
 export function parseCoinTaskInfo(body) {
-  const d = body?.data || {};
-  return {
-    ok: body?.status === 1 && !errcodeOf(body),
-    errcode: errcodeOf(body),
-    error: body?.error || '',
-    state: d.state || {},
-    profile: d.profile || {},
-  };
+	const d = body?.data || {};
+	return {
+		ok: body?.status === 1 && !errcodeOf(body),
+		errcode: errcodeOf(body),
+		error: body?.error || '',
+		state: d.state || {},
+		profile: d.profile || {},
+	};
 }
 
-/** 解析 /gift/detail 的兑换条件 */
+// 解析 /gift/detail 的兑换条件
 export function parseCoinGift(body) {
-  const d = body?.data || {};
-  return {
-    ok: body?.status === 1 && !errcodeOf(body),
-    errcode: errcodeOf(body),
-    error: body?.error || '',
-    coins: Math.floor(Number(d.coins || 0)) || 0,
-    name: String(d.name || ''),
-    canExchange: d.can_excharge !== false,
-    weekExceeded: d.week_limit_exceeded === true,
-    monthExceeded: d.month_limit_exceeded === true,
-    intervalExceeded: d.exchange_interval_exceeded === true,
-    dayLimit: Number(d.day_user_limit || 0),
-    dayUsed: Number(d.user_day_exchange_c || 0),
-  };
+	const d = body?.data || {};
+	return {
+		ok: body?.status === 1 && !errcodeOf(body),
+		errcode: errcodeOf(body),
+		error: body?.error || '',
+		coins: Math.floor(Number(d.coins || 0)) || 0,
+		name: String(d.name || ''),
+		canExchange: d.can_excharge !== false,
+		weekExceeded: d.week_limit_exceeded === true,
+		monthExceeded: d.month_limit_exceeded === true,
+		intervalExceeded: d.exchange_interval_exceeded === true,
+		dayLimit: Number(d.day_user_limit || 0),
+		dayUsed: Number(d.user_day_exchange_c || 0),
+	};
 }
 
-/** 解析 /gift/excharge（61016 = 次数/周期限制） */
+// 解析 /gift/excharge（61016 = 次数/周期限制）
 export function parseCoinExchange(body) {
-  const code = errcodeOf(body);
-  return {
-    ok: body?.status === 1 && !code,
-    errcode: code,
-    error: body?.error || '',
-    limited: code === 61016,
-    orderNo: String(body?.data?.order_no || ''),
-  };
+	const code = errcodeOf(body);
+	return {
+		ok: body?.status === 1 && !code,
+		errcode: code,
+		error: body?.error || '',
+		limited: code === 61016,
+		orderNo: String(body?.data?.order_no || ''),
+	};
 }

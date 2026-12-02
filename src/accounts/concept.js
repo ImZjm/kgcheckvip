@@ -1,42 +1,37 @@
-// 概念版 VIP 每日领取（单个账号）
+// 概念版 VIP 每日领取（单账号）
 //
-// 流程（移植自 cf-kg / develop202 kgcheckin）：
-//   1. 校验 token，必要时用 login_by_token 刷新
+// 流程：
+//   1. 校验 token，失效时用 login_by_token 尝试刷新
 //   2. /youth/v2/report/listen_song 听歌领 1 天
-//   3. /youth/v1/ad/play_report 广告领取，最多 8 次（30002 = 今日次数用完）
+//   3. /youth/v1/ad/play_report 广告领取，最多 8 次（30002 表示今日次数用完）
 //   4. /v1/get_union_vip 查询 VIP 到期时间
-import { loginByToken, userDetail, userVipDetail, youthListenSong, youthVip } from './kugou/endpoints.js';
+import { loginByToken, userDetail, userVipDetail, youthListenSong, youthVip } from '../kugou/endpoints.js';
+import { beijingDate } from '../time.js';
 
 const MAX_ADS = 8;
-// 广告领取间隔，单位毫秒，默认 30 秒
+
+// 广告领取间隔，单位毫秒
 const AD_DELAY_MS = 30 * 1000;
 
+// 等待指定毫秒数
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** 北京时间日期 yyyy-MM-dd */
-export function beijingDate(date = new Date()) {
-	const t = new Date(date.getTime() + 8 * 60 * 60 * 1000);
-	const yyyy = t.getUTCFullYear();
-	const MM = String(t.getUTCMonth() + 1).padStart(2, '0');
-	const DD = String(t.getUTCDate()).padStart(2, '0');
-	return `${yyyy}-${MM}-${DD}`;
-}
-
 /**
- * 执行单账号概念版签到
+ * 执行单账号概念版签到。
  * @param {{userid: string, token: string, nickname?: string}} account
  * @param {{adDelayMs?: number, onLog?: (entry: {level: string, msg: string, t: number}) => void}} [options]
  */
 export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLog } = {}) {
-	/** @type {Array<{level: 'info'|'success'|'warn'|'error', msg: string, t: number}>} */
+	// @type {Array<{level: 'info'|'success'|'warn'|'error', msg: string, t: number}>}
 	const logs = [];
+	// 记录一条日志并实时推送给前端
 	const log = (level, msg) => {
 		const entry = { level, msg, t: Date.now() };
 		logs.push(entry);
 		try {
 			onLog?.(entry);
 		} catch {
-			// 前端已断开时忽略
+			// 前端断开时忽略推送失败
 		}
 	};
 
@@ -44,7 +39,6 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 	let nickname = String(account.nickname || '');
 	let tokenUpdated = false;
 
-	// 1. 校验 token，失败时尝试刷新
 	let detail = await safeRequest(() => userDetail(user), log, 'token 校验');
 	if (!detail?.body?.data?.nickname) {
 		log('warn', 'token 可能已过期，尝试刷新…');
@@ -84,7 +78,6 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 	nickname = detailData.nickname;
 	log('info', `账号 ${nickname} 开始领取概念 VIP`);
 
-	// 2. 听歌领取
 	let listen = '失败';
 	try {
 		const res = await youthListenSong(user);
@@ -103,7 +96,6 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 		}
 	}
 
-	// 3. 广告领取
 	let claimed = 0;
 	let attempted = 0;
 	let adError = '';
@@ -131,7 +123,6 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 		}
 	}
 
-	// 4. 查询 VIP 到期时间
 	let vipExpiry = '';
 	let vipDetailFailed = false;
 	try {
@@ -154,12 +145,11 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 	const status = hasError ? (gained ? '部分失败' : '失败') : '成功';
 	const firstError = logs.find((item) => item.level === 'error')?.msg || '';
 
-	const level = status === '成功' ? 'success' : status === '部分失败' ? 'warn' : 'error';
 	return {
 		ok: status !== '失败',
 		fatal: false,
 		kind: 'concept',
-		level,
+		level: status === '成功' ? 'success' : status === '部分失败' ? 'warn' : 'error',
 		status,
 		error: hasError ? firstError || '签到未完全成功' : '',
 		date: beijingDate(),
@@ -173,6 +163,7 @@ export async function runConceptCheckin(account, { adDelayMs = AD_DELAY_MS, onLo
 	};
 }
 
+// 请求失败只记日志，不中断整个签到流程
 async function safeRequest(fn, log, label) {
 	try {
 		return await fn();
@@ -182,6 +173,7 @@ async function safeRequest(fn, log, label) {
 	}
 }
 
+// 把接口返回压缩成一行，便于写入日志
 function summarize(body) {
 	if (!body || typeof body !== 'object') return String(body ?? '').slice(0, 140);
 	const parts = [];
@@ -193,6 +185,7 @@ function summarize(body) {
 	return parts.join(' ') || JSON.stringify(body).slice(0, 140);
 }
 
+// VIP 到期时间统一成北京时间 yyyy-MM-dd HH:mm
 function formatVipExpiry(value) {
 	if (value === null || value === undefined || value === '') return '';
 	if (typeof value === 'number' || /^\d+$/.test(String(value))) {
@@ -200,6 +193,7 @@ function formatVipExpiry(value) {
 		if (seconds > 1e12) seconds = Math.floor(seconds / 1000);
 		const date = new Date((seconds + 8 * 60 * 60) * 1000);
 		if (!Number.isNaN(date.getTime())) {
+			// 数字补零到两位
 			const pad = (n) => String(n).padStart(2, '0');
 			return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(
 				date.getUTCHours(),
