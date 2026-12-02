@@ -75,7 +75,7 @@ export async function runLuxuryCheckin(account, options = {}) {
 		kind: 'luxury',
 		status: '失败',
 		error: '',
-		date: beijingDate(),
+		beijingDate: beijingDate(),
 		nickname,
 		token: user.token,
 		tokenUpdated: false,

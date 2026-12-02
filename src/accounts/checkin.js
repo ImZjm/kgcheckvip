@@ -124,36 +124,13 @@ function stream(ctx, userid, account, run) {
 	});
 }
 
-// 落库：昵称、刷新后的 token，以及本次签到摘要
+// 落库：昵称、刷新后的 token，以及本次签到结果
 async function saveResult(ctx, userid, account, result) {
 	const patch = { nickname: result.nickname || account.nickname };
-
-	if (result.kind === 'luxury') {
-		patch.lastLuxury = {
-			date: result.date,
-			status: result.status,
-			level: result.level,
-			done: result.done,
-			max: result.max,
-			coins: result.coins,
-			gift: result.gift,
-			orderNo: result.orderNo,
-			at: Date.now(),
-		};
-	} else {
-		patch.lastCheckin = {
-			date: result.date,
-			status: result.status,
-			message: result.error || (result.status === '成功' ? '签到完成' : ''),
-			listen: result.listen,
-			ads: result.ads,
-			vipExpiry: result.vipExpiry,
-			at: Date.now(),
-		};
-	}
-
 	if (result.token && result.token !== account.token) patch.token = result.token;
+
 	await ctx.storage.updateAccount(userid, patch);
+	await ctx.storage.saveCheckin(userid, result);
 }
 
 // 统一的 405 响应

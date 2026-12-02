@@ -27,9 +27,6 @@ export async function handleQrCreate(request, ctx) {
 
 	const svg = await renderQrSvg(`${QR_LOGIN_URL}${key}`);
 
-	// 记一笔，避免轮询不存在的 key
-	await ctx.storage.putQr(key, QR_TTL);
-
 	return json({ ok: true, key, svg, expiresIn: QR_TTL });
 }
 
@@ -37,9 +34,6 @@ export async function handleQrCreate(request, ctx) {
 export async function handleQrStatus(request, ctx) {
 	const key = new URL(request.url).searchParams.get('key');
 	if (!key) return json({ ok: false, status: -1, error: '缺少二维码 key' }, 400);
-
-	const record = await ctx.storage.getQr(key);
-	if (!record) return json({ ok: true, status: 0, message: '二维码已过期' });
 
 	let res;
 	try {
@@ -61,12 +55,10 @@ export async function handleQrStatus(request, ctx) {
 		if (!nickname) nickname = await fetchNickname(userid, token);
 
 		await ctx.storage.upsertAccount({ userid, token, nickname, source: 'qr' });
-		await ctx.storage.deleteQr(key); // 一次性
 
 		return json({ ok: true, status: 4, account: { userid: String(userid), nickname } });
 	}
 
-	if (status === 0) await ctx.storage.deleteQr(key);
 	return json({ ok: true, status });
 }
 

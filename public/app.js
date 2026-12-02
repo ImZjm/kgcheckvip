@@ -443,8 +443,8 @@ function createEmpty(text) {
 function accountMeta(account) {
 	const parts = [`酷狗 ID · ${account.userid}`, account.source === 'phone' ? '手机号添加' : '扫码添加'];
 	if (account.createdAt) parts.push(formatDate(account.createdAt));
-	if (account.lastCheckin?.date) parts.push(`概念 ${account.lastCheckin.date} ${account.lastCheckin.status}`);
-	if (account.lastLuxury?.date) parts.push(`豪华 ${account.lastLuxury.date} ${account.lastLuxury.status}`);
+	if (account.lastCheckin?.beijingDate) parts.push(`概念 ${account.lastCheckin.beijingDate} ${account.lastCheckin.status}`);
+	if (account.lastLuxury?.beijingDate) parts.push(`豪华 ${account.lastLuxury.beijingDate} ${account.lastLuxury.status}`);
 	return parts.join(' · ');
 }
 

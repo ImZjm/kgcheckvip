@@ -6,7 +6,7 @@
 import { json, sameOrigin } from '../http.js';
 import { clearSessionCookieHeaders, getIdentity } from '../auth/session.js';
 import { hashPassword, isValidNewPassword } from '../auth/password.js';
-import { stripSecrets } from '../storage/kv.js';
+import { stripSecrets } from '../storage/record.js';
 
 const DEFAULT_PAGE_SIZE = 8;
 const MAX_PAGE_SIZE = 30;

@@ -21,11 +21,11 @@
 		]
 	},
 
-	// 键值对存储命名空间
-	"kv_namespaces": [
+	// D1数据库（SQLite）
+	"d1_databases": [
 		{
-			"binding": "KG_CHECK_VIP",
-			"id": "修改为实际的KV命名空间ID"
+			"binding": "KG_CHECK_VIP_DB",
+			"database_id": "修改为实际的数据库ID"
 		}
 	],
 
