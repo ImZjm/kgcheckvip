@@ -1,6 +1,7 @@
 // 存储层入口
 //
-// 业务代码只依赖这里约定的 Storage 接口，底层统一使用 D1（SQLite）。
+// 业务代码只依赖这里约定的 Storage 接口，底层统一是 SQLite：
+// Cloudflare 传 D1 绑定，自建部署传 node:sqlite 适配器。
 //
 // Storage 接口：
 //   账号
@@ -17,15 +18,16 @@
 //   管理员凭据（存的是 PBKDF2 哈希，环境变量只作初始值）
 //     getAdminCred()                            → { password: {...}, updatedAt } | null
 //     setAdminCred(cred)                        → void
-import { createD1Storage } from './d1.js';
+import { createSqlStorage } from './sql.js';
 
 /**
- * 根据运行环境创建存储实例。
- * @param {Record<string, any>} env
+ * 用数据库句柄创建存储实例。
+ * @param {{prepare: (sql: string) => any}} db D1 绑定或 node:sqlite 适配器
  */
-export function createStorage(env) {
-	const db = env?.KG_CHECK_VIP_DB;
-	if (!db) throw new Error('未找到 D1 绑定：请在 wrangler.jsonc 中把 d1_databases 的 binding 设为 KG_CHECK_VIP_DB');
+export function createStorage(db) {
+	if (!db || typeof db.prepare !== 'function') {
+		throw new Error('未找到数据库：Cloudflare 需绑定 KG_CHECK_VIP_DB，自建部署请检查 SQLITE_PATH');
+	}
 
-	return createD1Storage(db);
+	return createSqlStorage(db);
 }

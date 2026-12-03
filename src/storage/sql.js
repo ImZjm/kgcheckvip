@@ -1,6 +1,7 @@
-// Cloudflare D1（SQLite）实现
+// SQLite 实现，Cloudflare D1 与 Node 的 node:sqlite 共用
 //
-// 与 KV 实现保持同样的接口语义，业务层无需感知差异。
+// 只依赖 prepare / bind / first / all / run 五个方法，两个运行时的差异
+// 由各自的适配器抹平（D1 绑定本身，Node 见 ./node-sqlite.js）。
 // 账号存在 accounts 表，签到结果追加到 checkins 表，展示时取每类最近一条。
 import { passwordFromColumns, passwordToColumns, stripSecrets } from './record.js';
 
@@ -24,9 +25,9 @@ LEFT JOIN checkins lc
 `;
 
 /**
- * @param {D1Database} db
+ * @param {{prepare: (sql: string) => any}} db D1 绑定或 node:sqlite 适配器
  */
-export function createD1Storage(db) {
+export function createSqlStorage(db) {
 	// 数据库行转成业务对象
 	function fromRow(row) {
 		return {

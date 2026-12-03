@@ -168,3 +168,5 @@ dist
 
 test/
 tmp-tests/
+# 自建部署的数据库目录
+data/

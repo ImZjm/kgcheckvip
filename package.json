@@ -5,7 +5,7 @@
 	"scripts": {
 		"deploy": "wrangler deploy",
 		"dev": "wrangler dev",
-		"start": "wrangler dev",
+		"server": "node --env-file-if-exists=.env src/index.js",
 		"test": "vitest"
 	},
 	"devDependencies": {
@@ -15,5 +15,9 @@
 	},
 	"dependencies": {
 		"qrcode": "^1.5.4"
+	},
+	"type": "module",
+	"engines": {
+		"node": ">=22.5"
 	}
 }
