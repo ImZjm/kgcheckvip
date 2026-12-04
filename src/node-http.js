@@ -32,7 +32,16 @@ export function toRequest(req) {
 	}
 
 	const method = req.method || 'GET';
-	const url = `http://${req.headers.host || 'localhost'}${req.url}`;
+	const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+		.split(',')[0]
+		.trim()
+		.toLowerCase();
+	const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : req.socket?.encrypted ? 'https' : 'http';
+	const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+		.split(',')[0]
+		.trim();
+	const host = forwardedHost || req.headers.host || 'localhost';
+	const url = `${proto}://${host}${req.url}`;
 	const hasBody = method !== 'GET' && method !== 'HEAD';
 
 	return new Request(url, {

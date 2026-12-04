@@ -1,0 +1,16 @@
+services:
+  kgcheckvip:
+    build: .
+    container_name: kgcheckvip
+    restart: unless-stopped
+    ports:
+      - "9437:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      SQLITE_PATH: /app/data/kgcheckvip.db
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-kgadmin}
+      AUTO_MAX_ACCOUNTS: ${AUTO_MAX_ACCOUNTS:-3}
+    volumes:
+      - ./data:/app/data
