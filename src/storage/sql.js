@@ -4,6 +4,7 @@
 // 由各自的适配器抹平（D1 绑定本身，Node 见 ./node-sqlite.js）。
 // 账号存在 accounts 表，签到结果追加到 checkins 表，展示时取每类最近一条。
 import { passwordFromColumns, passwordToColumns, stripSecrets } from './record.js';
+import { ensureSchema, isMissingTableError } from './schema.js';
 
 // 账号查询：带出最近一次概念签到和最近一次豪华签到
 const ACCOUNT_SELECT = `
@@ -233,7 +234,18 @@ export function createSqlStorage(db) {
 			.run();
 	}
 
-	return {
+	// 缺表时直接执行 migrations/init.sql 并重试一次，让全新的 D1 数据库开箱即用
+	async function withSchema(fn) {
+		try {
+			return await fn();
+		} catch (error) {
+			if (!isMissingTableError(error)) throw error;
+			await ensureSchema(db);
+			return fn();
+		}
+	}
+
+	const methods = {
 		getAccount,
 		upsertAccount,
 		updateAccount,
@@ -246,4 +258,6 @@ export function createSqlStorage(db) {
 		getAdminCred,
 		setAdminCred,
 	};
+
+	return Object.fromEntries(Object.entries(methods).map(([name, fn]) => [name, (...args) => withSchema(() => fn(...args))]));
 }

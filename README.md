@@ -1,6 +1,6 @@
 # kgCheckVIP · 酷狗概念版/豪华版 每日VIP
 
-支持cloudflare部署方式
+支持Cloudflare部署 & Docker部署
 
 ## 免责声明
 
@@ -17,11 +17,48 @@
 ## 界面演示
 
 - 首页
-![首页](images/home.png)
+  ![首页](images/home.png)
 - 管理员后台
-![管理员后台](images/admin.png)
+  ![管理员后台](images/admin.png)
 - 个人后台
-![个人后台](images/personal.png)
+  ![个人后台](images/personal.png)
+
+## 部署方式
+
+### Cloudflare部署
+
+1. 登录Cloudflare，并创建数据库，名字推荐`kgcheckvip`
+   并**复制数据库ID**
+   ![](images/59e349972ee8c5386a75165a532105851168e397.png)
+
+2. Fork本项目
+
+3. 修改`wrangler.jsonc`文件
+
+   - 将`database_id`的值改为步骤`1`复制的数据库ID
+   - **不建议**直接在这里直接修改管理员密码`ADMIN_PASSWORD`，保持注释状态
+
+   ![](images/780bab3edcc27c86a5689d3c2a245a99bbc67c5b.png)
+
+4. 回到Cloudflare，创建Workers
+   选中步骤`2`Fork的仓库，并下一步，项目名称推荐`kgcheckvip`，其他配置保持默认
+   ![](images/29d900a53eec9d986d291bfd1a52b72a41bcb60b.png)
+   ![](images/e09a9297a777f85cdfbca2ae4d404f1b7e4779a8.png)
+   ![](images/6f16c5712b3b3224622bfd88de95ada79efca5eb.png)
+
+5. 配置默认管理员密码（如果步骤`3`没有使用明文配置管理员密码）
+
+   - 密钥填写`ADMIN_PASSWORD`，必须是这个，错一个字母都不行
+
+   - 值填`你的密码`
+
+   - 勾选输入框右侧的`密钥`选项框
+
+   ![](images/ff2dc3098e9455f200aeaa778e294d0fc179a0ab.png)
+   ![](images/d66350e09f82b8e1715c64d61103d03e73a34c4b.png)
+
+6. 自行决定是否绑定域名
+   注意：Cloudflare分配的`workers.dev`域名在大陆无法直接访问，需要
 
 ## 致谢
 
@@ -30,3 +67,4 @@
 - 感谢 [kgcheckin](https://github.com/develop202/kgcheckin)
 - 感谢 [KuGouMusicApi](https://github.com/MakcRe/KuGouMusicApi)
 - 感谢 [大肥鱼](https://www.deepseek.com)
+- 感谢 [反重力](https://antigravity.google)
